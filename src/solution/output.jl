@@ -47,3 +47,12 @@ function output_solution!(sol::Solution{T}, save_time::Vector{Float64},
     append!(sol.y, update_cache.y_tmp)
     return nothing
 end
+
+function output_solution!(sol::Solution{T}, save_time::Vector{Float64},
+                          update_cache::MagnusGeneratorCache{T}, t::Vector{T},
+                          options::SolverOptions{T},
+                          timer::TimeLimit) where T <: AbstractFloat
+    push!(sol.t, t[1])
+    append!(sol.y, update_cache.y_tmp)
+    return nothing
+end

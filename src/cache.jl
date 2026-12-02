@@ -98,6 +98,8 @@ struct MagnusAugmentedCache{T} <: UpdateCache where T <: AbstractFloat
     J::Union{Matrix{T}, SparseMatrixCSC{T,Int64}}
     # TODO: try to reuse for z0
     J_tmp::Union{Matrix{T}, SparseMatrixCSC{T,Int64}}
+    gamma::Vector{T}
+    z0::Matrix{T}
     y1::Vector{T}
     y2::Vector{T}
     res::Vector{T}
@@ -126,6 +128,13 @@ function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
     end
     J_tmp = copy(J)
 
+    # specific to augmented Magnus
+    gamma = zeros(precision, ny)
+    # TODO: z0 won't have same sparsity as J b/c of commutator
+    #       could partially bypass if expv uses a linear operator
+    z0 = zeros(precision, ny, ny)   # for now, leave it dense
+
+    # for adaptive time stepping and convergence checks
     y1 = zeros(precision, nm)
     y2 = zeros(precision, nm)
     res = zeros(precision, ne)
@@ -135,8 +144,8 @@ function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
     tol_prev = ones(precision, 2)
     dt_prev  = ones(precision, 3)
 
-    cache = MagnusAugmentedCache(y, y_tmp, f, f_tmp, J, J_tmp, y1, y2, res,
-                                 e_prev, tol_prev, dt_prev)
+    cache = MagnusAugmentedCache(y, y_tmp, f, f_tmp, J, J_tmp, gamma, z0,
+                                 y1, y2, res, e_prev, tol_prev, dt_prev)
     return cache
 end
 
@@ -185,12 +194,10 @@ function build_cache(method::MagnusGenerator, precision::Type{T}, y::Vector{T},
     tol_prev = ones(precision, 2)
     dt_prev  = ones(precision, 3)
 
-    # note: so far cache's are identical
-    cache = MagnusAugmentedCache(y, y_tmp, f, f_tmp, J, J_tmp, y1, y2,
+    cache = MagnusGeneratorCache(y, y_tmp, f, f_tmp, J, J_tmp, y1, y2,
                                  res, e_prev, tol_prev, dt_prev)
-    # cache = MagnusGeneratorCache(y, y_tmp, f, f_tmp, J, J_tmp, y1, y2,
-    #                              res, e_prev, tol_prev, dt_prev)
     return cache
+
     # or I need to update jacobian_method to use y ~ dual vector (time derivative)
     # jacobian will likely need AD for generator method
 end

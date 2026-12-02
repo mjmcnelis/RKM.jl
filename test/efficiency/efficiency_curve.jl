@@ -4,15 +4,15 @@ import Statistics: mean
 import Plots: plot, plot!
 import Setfield: @set
 
-function efficiency_curve(y0::Union{T, Vector{T}}, y_exact::Function, dy_dt!::Function;
-             precision::Type{T2}, methods::OrderedDict{<:AdaptiveTimeStep, <:Vector},
-             epsilon_vect::Vector{Float64}, t_range::TimeRange, xlims = (1e2, 1e5),
+function efficiency_curve(y0::Vector{T}, y_exact::Function, dy_dt!::Function;
+             precision::Type{T2}, dict::OrderedDict{<:AdaptiveTimeStep, <:Vector},
+             epsilon_vect::Vector{Float64}, t0::T, tf::Float64, dt0::Float64,
+             p::Vector{Float64}, xlims = (1e2, 1e5),
              ylims = (1e-20, 1e0)) where {T <: AbstractFloat, T2 <: AbstractFloat}
     plt = plot()
 
-    for key in keys(methods)
-            adaptive = key
-        for method in methods[key]
+    for adaptive in keys(dict)
+        for method in dict[adaptive]
             FE = Vector{Float64}()
             mean_err = Vector{Float64}()
             p_norm = adaptive.p_norm
@@ -20,9 +20,13 @@ function efficiency_curve(y0::Union{T, Vector{T}}, y_exact::Function, dy_dt!::Fu
             # TODO: sort out how to do efficiency for fixed time step
             for epsilon in epsilon_vect
                 adaptive = @set adaptive.epsilon = epsilon
-                options = SolverOptions(; adaptive, method, t_range)
+                adaptive = @set adaptive.alpha = epsilon
+                adaptive = @set adaptive.delta = epsilon
 
-                sol = evolve_ode(y0, dy_dt!; parameters, precision)
+                options = SolverOptions(; adaptive, method, precision)
+
+                sol = evolve_ode(y0, t0, tf, dt0, dy_dt!, options, p)
+
                 t, y = get_solution(sol)
 
                 # TODO: redo this for better memory efficiency
@@ -32,7 +36,7 @@ function efficiency_curve(y0::Union{T, Vector{T}}, y_exact::Function, dy_dt!::Fu
                 # TODO: how to skip passing dimensions?
                 for i in eachindex(t)
                     i == 1 ? continue : nothing # skip initial condition
-                    y_ex[i,:] = y_exact(t[i], sol.dimensions)
+                    y_ex[i,:] = y_exact(t[i]; N = sol.dimensions[1])
                     err[i] = norm(y[i,:] .- y_ex[i,:], p_norm)
                 end
 

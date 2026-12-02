@@ -17,6 +17,9 @@ function evolve_one_time_step!(method::M, adaptive::Fixed,
     set_wrapper!(ode_wrap_y!, t[1])
     evaluate_jacobian!(state_jacobian, J, ode_wrap_y!, y, f)
 
+    # note: can't precompute b = f - J*y here b/c predictor uses y,f
+    # TODO: does this cause issues w/ step doubling? probably yes
+
     magnus_step!(method, t, dt, config)
 
     # TODO: check if Magnus really needs this

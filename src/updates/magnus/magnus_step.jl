@@ -19,7 +19,12 @@ function magnus_step!(method::MagnusAugmented,
     f_tmp = update_cache.f_tmp
     J = update_cache.J
     J_tmp = update_cache.J_tmp
+    gamma = update_cache.gamma
+    z0 = update_cache.z0
     res = update_cache.res
+
+    # aliases for routine (don't use here until predictor bug fixed)
+    # b = f
 
     # TODO: allocate y_dual (maybe change y to dual)
     y_dual = Dual.(y, f)
@@ -30,10 +35,19 @@ function magnus_step!(method::MagnusAugmented,
 
     @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
 
-    # reuse f?
+    # precompute b = f - J*y (stored in f)
+    # TODO: replacement messes up predictor (above) in step doubling
+    # b = f
+    # mul!(b, J, y, -1.0, 1.0)
     b = f - J*y
 
     set_wrapper!(ode_wrap_y!, t[1] + dt[1])
+
+    # TMP
+    # Gy = copy(y_tmp)
+    # krylovdim = 10      # later store in Magnus method (not the cache)
+    # Ks = KrylovSubspace{eltype(y_tmp)}(length(gamma), krylovdim)
+    # cache = ExpvCache{eltype(y_tmp)}(krylovdim)
 
     for n in 1:max_iterations+1
         @.. res = y_tmp
@@ -42,10 +56,16 @@ function magnus_step!(method::MagnusAugmented,
         ode_wrap_y!(f_tmp, t[1] + dt[1], y_tmp)
         evaluate_jacobian!(state_jacobian, J_tmp, ode_wrap_y!, y_tmp, f_tmp)
 
-        b_tmp = f_tmp - J_tmp*y_tmp
+        # note: compute b_tmp = f_tmp - J_tmp*y_tmp (stored in f_tmp)
+        b_tmp = f_tmp
+        mul!(b_tmp, J_tmp, y_tmp, -1.0, 1.0)
 
-        b_int = 0.5*dt[1]*(b + b_tmp)
-        gamma = b_int - dt[1]^2/12.0*(J*b_tmp - J_tmp*b)
+        # gamma = (b + b_tmp)*dt/2 - (J*b_tmp - J_tmp*b)*dt^2/12
+        @.. gamma = b
+        @.. gamma += b_tmp
+        @.. gamma *= 0.5*dt[1]
+        mul!(gamma, J, b_tmp, -dt[1]^2/12.0, 1.0)
+        mul!(gamma, J_tmp, b, dt[1]^2/12.0, 1.0)
 
         if n == max_iterations + 1
             println("failed to converge after $(n-1) iterations")
@@ -55,13 +75,28 @@ function magnus_step!(method::MagnusAugmented,
         end
 
         # trapezoid is easiest thing to do now
-        # z0 = J_tmp
-        # @.. z0 += J
-        # @.. z0 *= -0.5*dt[1]
-        z0 = -0.5*dt[1]*(J + J_tmp) + dt[1]^2/12.0*(J*J_tmp - J_tmp*J)
+        # z0 = -(J + J_tmp)*dt/2 + (J*J_tmp - J_tmp*J)*dt^2/12
+        @.. z0 = J
+        @.. z0 += J_tmp
+        @.. z0 *= -0.5*dt[1]
+        mul!(z0, J, J_tmp, dt[1]^2/12.0, 1.0)
+        mul!(z0, J_tmp, J, -dt[1]^2/12.0, 1.0)
 
-        y_mag = exp(-z0)*y + (I - exp(-z0))*(z0\gamma)
-        @.. y_tmp = y_mag
+        # compute y_mag = exp(-z0)*y + (I - exp(-z0))*(z0\gamma)
+        # TODO: replace mul! w/ expv
+        gamma = z0\gamma
+        @.. y_tmp = gamma
+        @.. gamma -= y
+        G0 = exp(-z0)
+        mul!(y_tmp, G0, gamma, -1.0, 1.0)
+
+        # krylovdim = 10
+        # Gy = expv(-1.0, z0, gamma; m = krylovdim)
+        # @.. y_tmp -= Gy
+
+        # arnoldi!(Ks, z0, gamma; m = krylovdim)
+        # expv!(Gy, -1.0, Ks; cache = cache)
+        # @.. y_tmp -= Gy
 
         # # TODO: is there a better stopping criteria?
         @.. res -= y_tmp

@@ -26,7 +26,7 @@ import StatsBase: mean
 # tmp for testing type stablity
 import InteractiveUtils: @code_warntype, @code_typed
 import BenchmarkTools: @btime
-import ExponentialUtilities: expv
+import ExponentialUtilities: expv, expv!, arnoldi!, KrylovSubspace, ExpvCache
 
 abstract type ODEMethod end
 
