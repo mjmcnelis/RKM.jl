@@ -20,7 +20,7 @@ function magnus_step!(method::MagnusAugmented,
     J = update_cache.J
     J_tmp = update_cache.J_tmp
     gamma = update_cache.gamma
-    z0 = update_cache.z0
+    Omega0 = update_cache.Omega0
     res = update_cache.res
 
     # aliases for routine (don't use here until predictor bug fixed)
@@ -75,20 +75,18 @@ function magnus_step!(method::MagnusAugmented,
         end
 
         # trapezoid is easiest thing to do now
-        # z0 = -(J + J_tmp)*dt/2 + (J*J_tmp - J_tmp*J)*dt^2/12
-        @.. z0 = J
-        @.. z0 += J_tmp
-        @.. z0 *= -0.5*dt[1]
-        mul!(z0, J, J_tmp, dt[1]^2/12.0, 1.0)
-        mul!(z0, J_tmp, J, -dt[1]^2/12.0, 1.0)
+        # Omega0 = (J + J_tmp)*dt/2 - (J*J_tmp - J_tmp*J)*dt^2/12
+        @.. Omega0 = J
+        @.. Omega0 += J_tmp
+        @.. Omega0 *= 0.5*dt[1]
+        mul!(Omega0, J, J_tmp, -dt[1]^2/12.0, 1.0)
+        mul!(Omega0, J_tmp, J, dt[1]^2/12.0, 1.0)
 
-        # compute y_mag = exp(-z0)*y + (I - exp(-z0))*(z0\gamma)
-        # TODO: replace mul! w/ expv
-        gamma = z0\gamma
-        @.. y_tmp = gamma
-        @.. gamma -= y
-        G0 = exp(-z0)
-        mul!(y_tmp, G0, gamma, -1.0, 1.0)
+        # compute y_mag = y + phi1(Omega0)*(gamma + Omega0*y)
+        mul!(gamma, Omega0, y, 1.0, 1.0)
+        _, G1 = phi(Omega0, 1; expmethod = ExpMethodGeneric(),)
+        mul!(y_tmp, G1, gamma)
+        @.. y_tmp += y
 
         # krylovdim = 10
         # Gy = expv(-1.0, z0, gamma; m = krylovdim)
@@ -135,6 +133,7 @@ function magnus_step!(method::MagnusGenerator,
     f_tmp = update_cache.f_tmp
     J = update_cache.J
     J_tmp = update_cache.J_tmp
+    z0 = update_cache.z0
     res = update_cache.res
 
     ode_wrap_y!(f, t[1], y)
@@ -161,7 +160,9 @@ function magnus_step!(method::MagnusGenerator,
         ode_wrap_y!(f_tmp, t[1] + dt[1], y_tmp)
         evaluate_jacobian!(state_jacobian, J_tmp, ode_wrap_y!, y_tmp, f_tmp)
 
-        b_tmp = f_tmp - J_tmp*y_tmp
+        # note: compute b_tmp = f_tmp - J_tmp*y_tmp (stored in f_tmp)
+        b_tmp = f_tmp
+        mul!(b_tmp, J_tmp, y_tmp, -1.0, 1.0)
 
         if n == max_iterations + 1
             println("failed to converge after $(n-1) iterations")
@@ -171,10 +172,12 @@ function magnus_step!(method::MagnusGenerator,
         end
 
         # trapezoid is easiest thing to do now
-        # z0 = J_tmp
-        # @.. z0 += J
-        # @.. z0 *= -0.5*dt[1]
-        z0 = -0.5*dt[1]*(J + J_tmp) + dt[1]^2/12.0*(J*J_tmp - J_tmp*J)
+        # z0 = -(J + J_tmp)*dt/2 + (J*J_tmp - J_tmp*J)*dt^2/12
+        @.. z0 = J
+        @.. z0 += J_tmp
+        @.. z0 *= -0.5*dt[1]
+        mul!(z0, J, J_tmp, dt[1]^2/12.0, 1.0)
+        mul!(z0, J_tmp, J, -dt[1]^2/12.0, 1.0)
 
         detJ = det(J)
         detJ_tmp = det(J_tmp)
