@@ -3,6 +3,8 @@ module RKM
 import Base: @kwdef, rationalize, format_bytes, summarysize
 import DocStringExtensions: TYPEDEF, TYPEDFIELDS
 import DoubleFloats: DoubleFloat, IEEEFloat
+import ExponentialUtilities: expv, expv!, phiv!, arnoldi!, KrylovSubspace,
+                             ExpvCache, PhivCache, ExpMethodGeneric
 import FastBroadcast: @..
 import FiniteDiff: finite_difference_jacobian!, JacobianCache
 import ForwardDiff: jacobian!, JacobianConfig, Dual, partials, Chunk,
@@ -26,8 +28,6 @@ import StatsBase: mean
 # tmp for testing type stablity
 import InteractiveUtils: @code_warntype, @code_typed
 import BenchmarkTools: @btime
-import ExponentialUtilities: expv, expv!, arnoldi!, KrylovSubspace,
-                             ExpvCache, phi, ExpMethodGeneric
 
 abstract type ODEMethod end
 

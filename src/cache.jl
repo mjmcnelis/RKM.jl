@@ -90,16 +90,22 @@ function build_cache(method::RungeKutta, precision::Type{T}, y::Vector{T},
                            S_tmp, dS, lambda_LR, x0, e_prev, tol_prev, dt_prev)
 end
 
-struct MagnusAugmentedCache{T} <: UpdateCache where T <: AbstractFloat
+struct MagnusAugmentedCache{T, KS, PC} <: UpdateCache where {T <: AbstractFloat,
+                                                             KS <: KrylovSubspace,
+                                                             PC <: PhivCache}
     y::Vector{T}
     y_tmp::Vector{T}
     f::Vector{T}
     f_tmp::Vector{T}
     J::Union{Matrix{T}, SparseMatrixCSC{T,Int64}}
-    # TODO: try to reuse for z0
     J_tmp::Union{Matrix{T}, SparseMatrixCSC{T,Int64}}
     gamma::Vector{T}
+    # TODO: replace Omega0 w/ linear operator
     Omega0::Matrix{T}
+    phi_actions::Matrix{T}
+    krylovdim::Int64
+    krylov_subspace::KS
+    phi_cache::PC
     y1::Vector{T}
     y2::Vector{T}
     res::Vector{T}
@@ -134,6 +140,15 @@ function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
     #       could partially bypass if expv uses a linear operator
     Omega0 = zeros(precision, ny, ny) # for now, leave it dense
 
+    # caches for in-place exponential action
+    phi_actions = zeros(precision, ny, 2)
+
+    # TODO: pass to Magnus method?
+    krylovdim = min(30, ny)
+
+    krylov_subspace = KrylovSubspace{T,T}(ny, krylovdim)
+    phi_cache = PhivCache(phi_actions, krylovdim, 1)
+
     # for adaptive time stepping and convergence checks
     y1 = zeros(precision, nm)
     y2 = zeros(precision, nm)
@@ -145,6 +160,7 @@ function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
     dt_prev  = ones(precision, 3)
 
     cache = MagnusAugmentedCache(y, y_tmp, f, f_tmp, J, J_tmp, gamma, Omega0,
+                                 phi_actions, krylovdim, krylov_subspace, phi_cache,
                                  y1, y2, res, e_prev, tol_prev, dt_prev)
     return cache
 end

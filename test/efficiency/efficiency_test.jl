@@ -6,8 +6,8 @@ plotly()
 include("$RKM_root/test/efficiency/efficiency_curve.jl")
 !(@isdefined dy_dt!) ? include("$RKM_root/validation/ode/logistic/equations.jl") : nothing
 
-# precision = Float64
-precision = Double64
+precision = Float64
+# precision = Double64
 # precision = BigFloat
 
 p = [0.5]

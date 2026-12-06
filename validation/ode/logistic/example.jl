@@ -37,7 +37,7 @@ sol = Solution(options)
 # @btime sol = evolve_ode(y0, t0, tf, dt0, dy_dt!, options, p)
 
 get_stats(sol)
-# plot_ode(sol, options.method, Plots.plot)
+# plot_ode(sol, options, Plots.plot) |> display
 
 # analyze jacobian spectrum
 # TODO: interpolation should follow same arguments as get_eigenvalues

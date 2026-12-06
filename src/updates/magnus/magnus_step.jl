@@ -21,6 +21,10 @@ function magnus_step!(method::MagnusAugmented,
     J_tmp = update_cache.J_tmp
     gamma = update_cache.gamma
     Omega0 = update_cache.Omega0
+    phi_actions = update_cache.phi_actions
+    krylovdim = update_cache.krylovdim
+    krylov_subspace = update_cache.krylov_subspace
+    phi_cache = update_cache.phi_cache
     res = update_cache.res
 
     # aliases for routine (don't use here until predictor bug fixed)
@@ -43,13 +47,7 @@ function magnus_step!(method::MagnusAugmented,
 
     set_wrapper!(ode_wrap_y!, t[1] + dt[1])
 
-    # TMP
-    # Gy = copy(y_tmp)
-    # krylovdim = 10      # later store in Magnus method (not the cache)
-    # Ks = KrylovSubspace{eltype(y_tmp)}(length(gamma), krylovdim)
-    # cache = ExpvCache{eltype(y_tmp)}(krylovdim)
-
-    for n in 1:max_iterations+1
+    for n in 1:max_iterations
         @.. res = y_tmp
 
         # TODO: see if finite jacobian is helping w/ robustness
@@ -67,13 +65,6 @@ function magnus_step!(method::MagnusAugmented,
         mul!(gamma, J, b_tmp, -dt[1]^2/12.0, 1.0)
         mul!(gamma, J_tmp, b, dt[1]^2/12.0, 1.0)
 
-        if n == max_iterations + 1
-            println("failed to converge after $(n-1) iterations")
-            convergence_failures[1] += 1
-            @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
-            break
-        end
-
         # trapezoid is easiest thing to do now
         # Omega0 = (J + J_tmp)*dt/2 - (J*J_tmp - J_tmp*J)*dt^2/12
         @.. Omega0 = J
@@ -84,17 +75,12 @@ function magnus_step!(method::MagnusAugmented,
 
         # compute y_mag = y + phi1(Omega0)*(gamma + Omega0*y)
         mul!(gamma, Omega0, y, 1.0, 1.0)
-        _, G1 = phi(Omega0, 1; expmethod = ExpMethodGeneric(),)
-        mul!(y_tmp, G1, gamma)
-        @.. y_tmp += y
-
-        # krylovdim = 10
-        # Gy = expv(-1.0, z0, gamma; m = krylovdim)
-        # @.. y_tmp -= Gy
-
-        # arnoldi!(Ks, z0, gamma; m = krylovdim)
-        # expv!(Gy, -1.0, Ks; cache = cache)
-        # @.. y_tmp -= Gy
+        arnoldi!(krylov_subspace, Omega0, gamma; m = krylovdim)
+        k = 1
+        phiv!(phi_actions, one(T), krylov_subspace, k;
+              cache = phi_cache)# expmethod = ExpMethodGeneric(),)
+        phi1v = view(phi_actions, :, k+1)
+        @.. y_tmp = y + phi1v
 
         # # TODO: is there a better stopping criteria?
         @.. res -= y_tmp
@@ -104,6 +90,11 @@ function magnus_step!(method::MagnusAugmented,
 
         if e_norm <= tol
             root_finder.iteration_bins[n] += 1
+            break
+        elseif n == max_iterations
+            println("failed to converge after $n iterations")
+            convergence_failures[1] += 1
+            @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
             break
         end
     end
@@ -154,7 +145,7 @@ function magnus_step!(method::MagnusGenerator,
 
     set_wrapper!(ode_wrap_y!, t[1] + dt[1])
 
-    for n in 1:max_iterations+1
+    for n in 1:max_iterations
         @.. res = y_tmp
 
         ode_wrap_y!(f_tmp, t[1] + dt[1], y_tmp)
@@ -163,13 +154,6 @@ function magnus_step!(method::MagnusGenerator,
         # note: compute b_tmp = f_tmp - J_tmp*y_tmp (stored in f_tmp)
         b_tmp = f_tmp
         mul!(b_tmp, J_tmp, y_tmp, -1.0, 1.0)
-
-        if n == max_iterations + 1
-            println("failed to converge after $(n-1) iterations")
-            convergence_failures[1] += 1
-            @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
-            break
-        end
 
         # trapezoid is easiest thing to do now
         # z0 = -(J + J_tmp)*dt/2 + (J*J_tmp - J_tmp*J)*dt^2/12
@@ -203,6 +187,11 @@ function magnus_step!(method::MagnusGenerator,
 
         if e_norm <= tol
             root_finder.iteration_bins[n] += 1
+            break
+        elseif n == max_iterations
+            println("failed to converge after $n iterations")
+            convergence_failures[1] += 1
+            @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
             break
         end
     end
