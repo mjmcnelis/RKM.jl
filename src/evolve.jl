@@ -58,7 +58,7 @@ function evolve_ode!(sol::Solution{T1}, y0::Vector{T}, t0::T, tf::Float64,
         adaptive = reconstruct_adaptive(adaptive, order)
 
         # configure cache
-        update_cache = build_cache(method, precision, y, state_jacobian, adaptive,
+        update_cache = build_cache(method, precision, y, dt, state_jacobian, adaptive,
                                    dimensions, coefficients, sensitivity, eigenmax)
 
         y = update_cache.y

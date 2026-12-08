@@ -24,7 +24,8 @@ end
 
 # TODO: could multi-dispatch Magnus to construct a different cache
 function build_cache(method::RungeKutta, precision::Type{T}, y::Vector{T},
-                     state_jacobian::JacobianMethod, adaptive::AdaptiveTimeStep,
+                     dt::Vector{T}, state_jacobian::JacobianMethod,
+                     adaptive::AdaptiveTimeStep,
                      dimensions::Int64, coefficients::Int64,
                      sensitivity::SensitivityMethod,
                      eigenmax::EigenMaxMethod) where T <: AbstractFloat
@@ -90,6 +91,38 @@ function build_cache(method::RungeKutta, precision::Type{T}, y::Vector{T},
                            S_tmp, dS, lambda_LR, x0, e_prev, tol_prev, dt_prev)
 end
 
+"""
+    magnus_operator(A_1, A_2, dt, x_tmp)
+
+Constructs a linear operator for `y = Omega*x`, where `Omega` is the Magnus matrix.
+
+Required parameters: `A_1`, `A_2`, `dt`, `x_tmp`
+
+Note:
+- Currently, a second-order approximation is used to compute the matrix-vector product.
+"""
+function magnus_operator(A_1, A_2, dt, x_tmp)
+    T = eltype(x_tmp)
+    N = length(x_tmp)
+
+    # y = (dt/2*(A_1 + A_2) - dt^2/12*[A_1, A_2])*x
+    function Omegax!(y, x)
+        # first compute (dt/2*I + dt^2/12*A_2)*A_1*x
+        mul!(x_tmp, A_1, x)
+        @.. y = dt[1]/2.0 * x_tmp
+        mul!(y, A_2, x_tmp, dt[1]^2/12.0, 1.0)
+
+        # then add (dt/2*I - dt^2/12*A_1)*A_2*x
+        mul!(x_tmp, A_2, x)
+        @.. y += dt[1]/2.0 * x_tmp
+        mul!(y, A_1, x_tmp, -dt[1]^2/12.0, 1.0)
+
+        return nothing
+    end
+
+    linear_map = LinearMap{T}(Omegax!, N; ismutating = true)
+    return linear_map
+end
 struct MagnusAugmentedCache{T, KS, PC} <: UpdateCache where {T <: AbstractFloat,
                                                              KS <: KrylovSubspace,
                                                              PC <: PhivCache}
@@ -100,8 +133,8 @@ struct MagnusAugmentedCache{T, KS, PC} <: UpdateCache where {T <: AbstractFloat,
     J::Union{Matrix{T}, SparseMatrixCSC{T,Int64}}
     J_tmp::Union{Matrix{T}, SparseMatrixCSC{T,Int64}}
     gamma::Vector{T}
-    # TODO: replace Omega0 w/ linear operator
-    Omega0::Matrix{T}
+    # TODO: why does linear_map::LM increase allocations in solution output?
+    linear_map::LinearMap{T}
     phi_actions::Matrix{T}
     krylovdim::Int64
     krylov_subspace::KS
@@ -115,8 +148,8 @@ struct MagnusAugmentedCache{T, KS, PC} <: UpdateCache where {T <: AbstractFloat,
 end
 
 function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
-                     state_jacobian::JacobianMethod, adaptive::AdaptiveTimeStep,
-                     args...) where T <: AbstractFloat
+                     dt::Vector{T}, state_jacobian::JacobianMethod,
+                     adaptive::AdaptiveTimeStep, args...) where T <: AbstractFloat
 
     ny = length(y)
     nJ = ny
@@ -136,9 +169,9 @@ function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
 
     # specific to augmented Magnus
     gamma = zeros(precision, ny)
-    # TODO: Omega0 won't have same sparsity as J b/c of commutator
-    #       could partially bypass if expv uses a linear operator
-    Omega0 = zeros(precision, ny, ny) # for now, leave it dense
+
+    # linear operator for y = Omega*x
+    linear_map = magnus_operator(J, J_tmp, dt, y_tmp)
 
     # caches for in-place exponential action
     phi_actions = zeros(precision, ny, 2)
@@ -159,7 +192,7 @@ function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
     tol_prev = ones(precision, 2)
     dt_prev  = ones(precision, 3)
 
-    cache = MagnusAugmentedCache(y, y_tmp, f, f_tmp, J, J_tmp, gamma, Omega0,
+    cache = MagnusAugmentedCache(y, y_tmp, f, f_tmp, J, J_tmp, gamma, linear_map,
                                  phi_actions, krylovdim, krylov_subspace, phi_cache,
                                  y1, y2, res, e_prev, tol_prev, dt_prev)
     return cache
@@ -183,8 +216,8 @@ struct MagnusGeneratorCache{T} <: UpdateCache where T <: AbstractFloat
 end
 
 function build_cache(method::MagnusGenerator, precision::Type{T}, y::Vector{T},
-                     state_jacobian::JacobianMethod, adaptive::AdaptiveTimeStep,
-                     args...) where T <: AbstractFloat
+                     dt::Vector{T}, state_jacobian::JacobianMethod,
+                     adaptive::AdaptiveTimeStep, args...) where T <: AbstractFloat
 
     ny = length(y)
     nJ = ny

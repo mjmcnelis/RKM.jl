@@ -1,6 +1,8 @@
 
 options = Dict(
-    :method => RungeKutta4(),
+    # :method => RungeKutta4(),
+    :method => MagnusAugmented(; order = 2),
+    # :method => MagnusGenerator(; order = 1, time_symmetric = true),
     # :method => BackwardEuler1(),
     # :method => TrapezoidRuleBDF2(),  # 400.32 k allocations: 35.115 MiB w/ Fixed()
     # :method => AdamsBashforth(; order = 2),
@@ -21,6 +23,7 @@ options = Dict(
     # :state_jacobian => ForwardJacobian(),
 
     :root_finder => Newton(; linear_method = RFLUFactorization(),),
+    # :root_finder => Newton(; linear_method = KLUFactorization(),),
     # :root_finder => FixedPoint(),
 
     :eigenmax => NoEigenMax(),

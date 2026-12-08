@@ -20,7 +20,7 @@ function magnus_step!(method::MagnusAugmented,
     J = update_cache.J
     J_tmp = update_cache.J_tmp
     gamma = update_cache.gamma
-    Omega0 = update_cache.Omega0
+    linear_map = update_cache.linear_map
     phi_actions = update_cache.phi_actions
     krylovdim = update_cache.krylovdim
     krylov_subspace = update_cache.krylov_subspace
@@ -65,17 +65,13 @@ function magnus_step!(method::MagnusAugmented,
         mul!(gamma, J, b_tmp, -dt[1]^2/12.0, 1.0)
         mul!(gamma, J_tmp, b, dt[1]^2/12.0, 1.0)
 
-        # trapezoid is easiest thing to do now
-        # Omega0 = (J + J_tmp)*dt/2 - (J*J_tmp - J_tmp*J)*dt^2/12
-        @.. Omega0 = J
-        @.. Omega0 += J_tmp
-        @.. Omega0 *= 0.5*dt[1]
-        mul!(Omega0, J, J_tmp, -dt[1]^2/12.0, 1.0)
-        mul!(Omega0, J_tmp, J, dt[1]^2/12.0, 1.0)
-
         # compute y_mag = y + phi1(Omega0)*(gamma + Omega0*y)
-        mul!(gamma, Omega0, y, 1.0, 1.0)
-        arnoldi!(krylov_subspace, Omega0, gamma; m = krylovdim)
+        # note: reused f_tmp for intermediate vector
+        Omega_y = f_tmp
+        mul!(Omega_y, linear_map, y)
+        @.. gamma += Omega_y
+
+        arnoldi!(krylov_subspace, linear_map, gamma; m = krylovdim)
         k = 1
         phiv!(phi_actions, one(T), krylov_subspace, k;
               cache = phi_cache)# expmethod = ExpMethodGeneric(),)
