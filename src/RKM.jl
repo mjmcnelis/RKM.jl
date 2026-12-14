@@ -3,8 +3,8 @@ module RKM
 import Base: @kwdef, rationalize, format_bytes, summarysize
 import DocStringExtensions: TYPEDEF, TYPEDFIELDS
 import DoubleFloats: DoubleFloat, IEEEFloat
-import ExponentialUtilities: expv, expv!, phiv!, arnoldi!, KrylovSubspace,
-                             ExpvCache, PhivCache, ExpMethodGeneric
+import ExponentialUtilities: expv, expv!, phiv!, arnoldi!, KrylovSubspace, ExpvCache,
+                             PhivCache, ExpMethodHigham2005Base, ExpMethodGeneric
 import FastBroadcast: @..
 import FiniteDiff: finite_difference_jacobian!, JacobianCache
 import ForwardDiff: jacobian!, JacobianConfig, Dual, partials, Chunk,

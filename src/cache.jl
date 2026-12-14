@@ -171,9 +171,10 @@ function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
     gamma = zeros(precision, ny)
 
     # linear operator for y = Omega*x
+    # note: uses y_tmp as intermediate cache (be careful)
     linear_map = magnus_operator(J, J_tmp, dt, y_tmp)
 
-    # caches for in-place exponential action
+    # cache for in-place phi actions
     phi_actions = zeros(precision, ny, 2)
 
     # TODO: pass to Magnus method?
@@ -198,7 +199,9 @@ function build_cache(method::MagnusAugmented, precision::Type{T}, y::Vector{T},
     return cache
 end
 
-struct MagnusGeneratorCache{T} <: UpdateCache where T <: AbstractFloat
+struct MagnusGeneratorCache{T, KS, EC} <: UpdateCache where {T <: AbstractFloat,
+                                                             KS <: KrylovSubspace,
+                                                             EC <: ExpvCache}
     # TODO: use dual type if need time derivatives for generator method
     y::Vector{T}
     y_tmp::Vector{T}
@@ -206,7 +209,11 @@ struct MagnusGeneratorCache{T} <: UpdateCache where T <: AbstractFloat
     f_tmp::Vector{T}
     J::Union{Matrix{T}, SparseMatrixCSC{T,Int64}}
     J_tmp::Union{Matrix{T}, SparseMatrixCSC{T,Int64}}
-    z0::Matrix{T}
+    linear_map::LinearMap{T}
+    exp_action::Vector{T}
+    krylovdim::Int64
+    krylov_subspace::KS
+    exp_cache::EC
     y1::Vector{T}
     y2::Vector{T}
     res::Vector{T}
@@ -235,7 +242,18 @@ function build_cache(method::MagnusGenerator, precision::Type{T}, y::Vector{T},
     end
     J_tmp = copy(J)
 
-    z0 = zeros(precision, ny, ny)   # for now, leave it dense
+    # linear operator for y = Omega*x
+    # note: uses y_tmp as intermediate cache (be careful)
+    linear_map = magnus_operator(J, J_tmp, dt, y_tmp)
+
+    # cache for in-place exponential action
+    exp_action = zeros(precision, ny)
+
+    # TODO: pass to Magnus method?
+    krylovdim = min(30, ny)
+
+    krylov_subspace = KrylovSubspace{T,T}(ny, krylovdim)
+    exp_cache = ExpvCache{T}(krylovdim)
 
     y1 = zeros(precision, nm)
     y2 = zeros(precision, nm)
@@ -246,7 +264,8 @@ function build_cache(method::MagnusGenerator, precision::Type{T}, y::Vector{T},
     tol_prev = ones(precision, 2)
     dt_prev  = ones(precision, 3)
 
-    cache = MagnusGeneratorCache(y, y_tmp, f, f_tmp, J, J_tmp, z0,
+    cache = MagnusGeneratorCache(y, y_tmp, f, f_tmp, J, J_tmp, linear_map,
+                                 exp_action, krylovdim, krylov_subspace, exp_cache,
                                  y1, y2, res, e_prev, tol_prev, dt_prev)
     return cache
 

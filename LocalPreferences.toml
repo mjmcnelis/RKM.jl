@@ -1,2 +1,5 @@
+[ForwardDiff]
+nansafe_mode = true
+
 [LinearSolve]
 LoadMKL_JLL = false

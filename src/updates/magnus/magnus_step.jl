@@ -120,12 +120,12 @@ function magnus_step!(method::MagnusGenerator,
     f_tmp = update_cache.f_tmp
     J = update_cache.J
     J_tmp = update_cache.J_tmp
-    z0 = update_cache.z0
+    linear_map = update_cache.linear_map
+    exp_action = update_cache.exp_action
+    krylovdim = update_cache.krylovdim
+    krylov_subspace = update_cache.krylov_subspace
+    exp_cache = update_cache.exp_cache
     res = update_cache.res
-
-    ode_wrap_y!(f, t[1], y)
-    set_wrapper!(ode_wrap_y!, t[1])
-    evaluate_jacobian!(state_jacobian, J, ode_wrap_y!, y, f)
 
     # TODO: allocate y_dual (maybe change y to dual)
     y_dual = Dual.(y, f)
@@ -141,6 +141,10 @@ function magnus_step!(method::MagnusGenerator,
 
     set_wrapper!(ode_wrap_y!, t[1] + dt[1])
 
+    # TODO: add model option in MagnusGenerator
+    expmethod = ExpMethodHigham2005Base()
+    # expmethod = ExpMethodGeneric()
+
     for n in 1:max_iterations
         @.. res = y_tmp
 
@@ -151,29 +155,33 @@ function magnus_step!(method::MagnusGenerator,
         b_tmp = f_tmp
         mul!(b_tmp, J_tmp, y_tmp, -1.0, 1.0)
 
-        # trapezoid is easiest thing to do now
-        # z0 = -(J + J_tmp)*dt/2 + (J*J_tmp - J_tmp*J)*dt^2/12
-        @.. z0 = J
-        @.. z0 += J_tmp
-        @.. z0 *= -0.5*dt[1]
-        mul!(z0, J, J_tmp, dt[1]^2/12.0, 1.0)
-        mul!(z0, J_tmp, J, -dt[1]^2/12.0, 1.0)
-
         detJ = det(J)
         detJ_tmp = det(J_tmp)
 
         if iszero(detJ) || iszero(detJ_tmp)
             # fall back to numerical quadrature (trapezoid rule)
-            y_mag = exp(-z0)*y + 0.5*dt[1]*(exp(-z0)*b + b_tmp)
-        else
-            if time_symmetric
-                y_mag = exp(-z0)*y - 0.5*(I - exp(-z0))*(J_tmp\b_tmp + J\b)
-            else
-                y_mag = exp(-z0)*y - (I - exp(-z0))*(J_tmp\b_tmp)
-            end
-        end
+            # compute y_tmp = exp(-z0)*y + 0.5*dt[1]*(exp(-z0)*b + b_tmp)
 
-        @.. y_tmp = y_mag
+            # TODO: reuse linear_cache.u (from root_finder or here?)
+            u = -0.5*dt[1]*b_tmp
+
+            # note: make sure to use b_tmp before overwriting f_tmp = b_tmp
+            @.. f_tmp = y + 0.5*dt[1]*b
+        else
+            # compute y_tmp = exp(-z0)*y - 0.5*(I - exp(-z0))*(J_tmp\b_tmp + J\b)
+            # or      y_tmp = exp(-z0)*y - (I - exp(-z0))*(J_tmp\b_tmp)
+            if time_symmetric
+                # TODO: replace w/ linear_cache.u, only solve J\b once
+                u = 0.5*(J_tmp\b_tmp + J\b)
+            else
+                u = J_tmp\b_tmp
+            end
+            # note: don't use y_tmp b/c used by linear_map
+            @.. f_tmp = y + u
+        end
+        arnoldi!(krylov_subspace, linear_map, f_tmp; m = krylovdim)
+        expv!(exp_action, one(T), krylov_subspace; cache = exp_cache, expmethod)
+        @.. y_tmp = exp_action - u
 
         # # TODO: is there a better stopping criteria?
         @.. res -= y_tmp
