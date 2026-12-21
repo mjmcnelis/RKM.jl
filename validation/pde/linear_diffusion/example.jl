@@ -1,13 +1,15 @@
 using Revise, RKM, LinearSolve, ForwardDiff
 using AppleAccelerate
+using DoubleFloats: Double64
 using Plots; plotly()
 !(@isdefined dy_dt!) ? include("$RKM_root/validation/pde/linear_diffusion/equations.jl") : nothing
 
-show_plot = false            # plot solution
+show_plot = true            # plot solution
 benchmark_diffeq = false    # compare to OrdinaryDiffEq
 
 a = 0.25                    # diffusion constant
-Nx = 201
+# Nx = 20001
+Nx = 2001
 x = range(-10, 10, Nx)      # grid points
 dx = x[2] - x[1]            # uniform spacing
 p = [a, dx]                 # parameters
@@ -31,13 +33,16 @@ display(sparsity)
 # q()
 
 options = SolverOptions(
-              method = BackwardEuler1(),
+            #   method = BackwardEuler1(),
+              method = MagnusAugmented(; order = 2),
+            #   method = MagnusGenerator(; order = 1, time_symmetric = true),
               adaptive = Fixed(),
               # TODO: finite-diff + sparsity doesn't seem fast (unless use AppleAccelerate)
             #   state_jacobian = FiniteJacobian(; sparsity),
               state_jacobian = ForwardColorJacobian(; sparsity),
               root_finder = Newton(; linear_method = KLUFactorization(),),
-              time_subroutine = true
+              time_subroutine = true,
+              show_progress = true,
           )
 
 @time sol = evolve_ode(y0, t0, tf, dt0, dy_dt!, options, p)

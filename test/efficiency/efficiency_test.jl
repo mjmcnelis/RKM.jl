@@ -36,6 +36,7 @@ dict = OrderedDict(
                 ],
 )
 epsilon_vect = 10.0.^LinRange(-4, -28, 25)
+# epsilon_vect = [i * 10.0^p for p in -3:-1 for i in 1:9]
 # farthest I got with Feagin14
 # epsilon_vect = 10.0.^LinRange(-4, -80, 77)
 

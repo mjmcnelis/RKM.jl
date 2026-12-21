@@ -25,6 +25,9 @@ function efficiency_curve(y0::Vector{T}, y_exact::Function, dy_dt!::Function;
 
                 options = SolverOptions(; adaptive, method, precision)
 
+                # dt0 = epsilon
+                # options = SolverOptions(; adaptive = Fixed(), method, precision)
+
                 sol = evolve_ode(y0, t0, tf, dt0, dy_dt!, options, p)
 
                 t, y = get_solution(sol)

@@ -9,7 +9,7 @@ struct FixedPoint <: RootFinderMethod
     convergence_failures::MVector{1,Int64}
 end
 
-function FixedPoint(; epsilon::Float64 = 1e-8, p_norm::Float64 = 2.0,
+function FixedPoint(; epsilon::Float64 = 1e-10, p_norm::Float64 = 2.0,
                       max_iterations::Int64 = 10)
 
     @assert p_norm >= 1 "p_norm = $p_norm is not valid"
@@ -34,7 +34,7 @@ struct Newton{LC} <: RootFinderMethod where LC <: LinearCache
 end
 
 function Newton(; linear_method::AF = LUFactorization(),
-                  epsilon::Float64 = 1e-8, p_norm::Float64 = 2.0,
+                  epsilon::Float64 = 1e-10, p_norm::Float64 = 2.0,
                   max_iterations::Int64 = 10) where AF <: AbstractFactorization
 
     @assert p_norm >= 1 "p_norm = $p_norm is not valid"

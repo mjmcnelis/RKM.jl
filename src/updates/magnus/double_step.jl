@@ -97,13 +97,13 @@ function double_step!(method::M, t::Vector{T},
 
     y = update_cache.y
     y_tmp = update_cache.y_tmp
+    dydt_tmp = update_cache.dydt_tmp
     f = update_cache.f
     y1 = update_cache.y1
     y2 = update_cache.y2
     J = update_cache.J
 
     # note: reuse initial ODE/Jacobian for first half-step
-    ode_wrap_y!(f, t[1], y)
     set_wrapper!(ode_wrap_y!, t[1])
     evaluate_jacobian!(state_jacobian, J, ode_wrap_y!, y, f)
 
@@ -131,9 +131,13 @@ function double_step!(method::M, t::Vector{T},
     @.. y = y_tmp
 
     # reinitialize ODE/Jacobian for 2nd half-step
-    ode_wrap_y!(f, t[1], y)
+    # TODO: what if it fails to converge?
+    # ode_wrap_y!(f, t[1], y)
+    @.. f = dydt_tmp
     set_wrapper!(ode_wrap_y!, t[1])
     evaluate_jacobian!(state_jacobian, J, ode_wrap_y!, y, f)
+    # J_tmp = update_cache.J_tmp
+    # @.. J = J_tmp
 
     magnus_step!(method, t, dt, config)
     @.. y = y2
