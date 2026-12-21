@@ -6,6 +6,7 @@ function evolve_one_time_step!(method::M, adaptive::Doubling,
     # TODO: reuse step doubling routine for both RK and Magnus
     ode_wrap_y! = config.ode_wrap_y!
     update_cache = config.update_cache
+    state_jacobian = config.state_jacobian
 
     epsilon = adaptive.epsilon
     alpha = adaptive.alpha
@@ -23,6 +24,7 @@ function evolve_one_time_step!(method::M, adaptive::Doubling,
     y = update_cache.y
     y_tmp = update_cache.y_tmp
     f_tmp = update_cache.f_tmp
+    J = update_cache.J
     y1 = update_cache.y1
     y2 = update_cache.y2
     res = update_cache.res
@@ -80,10 +82,10 @@ function evolve_one_time_step!(method::M, adaptive::Doubling,
 
     @.. y_tmp = y2                                      # get iteration
 
-    # evaluate ODE at next time step and store in f_tmp
-    # note: if do Richardson extrapolation, then always have
-    # to evaluate (explicit) first stage at (t+dt,y+dy)
+    # evaluate ODE and Jacobian at next time step (store in f_tmp, J)
     ode_wrap_y!(f_tmp, t[1] + dt[1], y_tmp)
+    set_wrapper!(ode_wrap_y!, t[1] + dt[1])
+    evaluate_jacobian!(state_jacobian, J, ode_wrap_y!, y_tmp, f_tmp)
 
     return nothing
 end
@@ -101,11 +103,6 @@ function double_step!(method::M, t::Vector{T},
     y1 = update_cache.y1
     y2 = update_cache.y2
     J = update_cache.J
-
-    # note: reuse initial ODE/Jacobian for first half-step
-    ode_wrap_y!(f, t[1], y)
-    set_wrapper!(ode_wrap_y!, t[1])
-    evaluate_jacobian!(state_jacobian, J, ode_wrap_y!, y, f)
 
     # TODO: downside to doing full step first? double check
 

@@ -101,6 +101,12 @@ function evolve_ode!(sol::Solution{T1}, y0::Vector{T}, t0::T, tf::Float64,
         ode_wrap_y!(f, t[1], y)
         @.. f_tmp = f
 
+        # evaluate Jacobian at initial time and store in J (Magnus only)
+        if method isa Magnus
+            set_wrapper!(ode_wrap_y!, t[1])
+            evaluate_jacobian!(state_jacobian, J, ode_wrap_y!, y, f)
+        end
+
         # initialize eigenvalue/eigenvector
         @.. y_tmp = y
         if iteration isa Implicit && !(eigenmax isa NoEigenMax)
