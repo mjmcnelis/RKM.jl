@@ -66,7 +66,6 @@ function evolve_ode!(sol::Solution{T1}, y0::Vector{T}, t0::T, tf::Float64,
         f = update_cache.f
         f_tmp = update_cache.f_tmp
         J = update_cache.J
-        res = update_cache.res
 
         # TODO: magnus cache doesnt have this yet
         if !(sensitivity isa NoSensitivity)
@@ -84,7 +83,8 @@ function evolve_ode!(sol::Solution{T1}, y0::Vector{T}, t0::T, tf::Float64,
             state_jacobian = reconstruct_jacobian(state_jacobian, ode_wrap_y!,
                                                   f_tmp, y, time_subroutine)
         end
-        if iteration isa Implicit
+        if iteration isa Implicit && !(method isa MagnusAugmented)
+            res = update_cache.res
             root_finder = reconstruct_root_finder(root_finder, res, J, time_subroutine)
         end
         sensitivity = reconstruct_sensitivity(sensitivity, ode_wrap_p!, f_tmp,

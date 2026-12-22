@@ -25,31 +25,16 @@ function magnus_step!(method::MagnusAugmented,
     krylovdim = update_cache.krylovdim
     krylov_subspace = update_cache.krylov_subspace
     phi_cache = update_cache.phi_cache
-    res = update_cache.res
-
-    # aliases for routine (don't use here until predictor bug fixed)
-    # b = f
-
-    # TODO: allocate y_dual (maybe change y to dual)
-    y_dual = Dual.(y, f)
-    t_dual = Dual(t[1], 1.0)
-    f_dual = Dual.(f, 1.0)
-    ode_wrap_y!(f_dual, t_dual, y_dual)
-    dfdt = partials.(f_dual, 1)
-
-    @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
-
-    # precompute b = f - J*y (stored in f)
-    # TODO: replacement messes up predictor (above) in step doubling
-    # b = f
-    # mul!(b, J, y, -1.0, 1.0)
-    b = f - J*y
 
     set_wrapper!(ode_wrap_y!, t[1] + dt[1])
 
-    for n in 1:max_iterations
-        @.. res = y_tmp
+    # aliases
+    k = 1
+    eta = view(phi_actions, :, k)
+    phi1v = view(phi_actions, :, k+1)
+    b = f
 
+    for n in 1:max_iterations
         # TODO: see if finite jacobian is helping w/ robustness
         ode_wrap_y!(f_tmp, t[1] + dt[1], y_tmp)
         evaluate_jacobian!(state_jacobian, J_tmp, ode_wrap_y!, y_tmp, f_tmp)
@@ -72,25 +57,24 @@ function magnus_step!(method::MagnusAugmented,
         @.. gamma += Omega_y
 
         arnoldi!(krylov_subspace, linear_map, gamma; m = krylovdim)
-        k = 1
         phiv!(phi_actions, one(T), krylov_subspace, k;
               cache = phi_cache)# expmethod = ExpMethodGeneric(),)
-        phi1v = view(phi_actions, :, k+1)
-        @.. y_tmp = y + phi1v
 
-        # # TODO: is there a better stopping criteria?
-        @.. res -= y_tmp
-        e_norm = norm(res, p_norm)
+        # iterate solution
+        @.. eta = y + phi1v - y_tmp
+        @.. y_tmp += eta
+
+        # TODO: is there a better stopping criteria?
+        eta_norm = norm(eta, p_norm)
         y_norm = norm(y_tmp, p_norm)
         tol = epsilon * (1.0 + y_norm)
 
-        if e_norm <= tol
+        if eta_norm <= tol
             root_finder.iteration_bins[n] += 1
             break
         elseif n == max_iterations
             println("failed to converge after $n iterations")
             convergence_failures[1] += 1
-            @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
             break
         end
     end
@@ -125,19 +109,7 @@ function magnus_step!(method::MagnusGenerator,
     krylovdim = update_cache.krylovdim
     krylov_subspace = update_cache.krylov_subspace
     exp_cache = update_cache.exp_cache
-    res = update_cache.res
-
-    # TODO: allocate y_dual (maybe change y to dual)
-    y_dual = Dual.(y, f)
-    t_dual = Dual(t[1], 1.0)
-    f_dual = Dual.(f, 1.0)
-    ode_wrap_y!(f_dual, t_dual, y_dual)
-    dfdt = partials.(f_dual, 1)
-
-    @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
-
-    # reuse f?
-    b = f - J*y
+    # res = update_cache.res
 
     set_wrapper!(ode_wrap_y!, t[1] + dt[1])
 
@@ -145,9 +117,12 @@ function magnus_step!(method::MagnusGenerator,
     expmethod = ExpMethodHigham2005Base()
     # expmethod = ExpMethodGeneric()
 
-    for n in 1:max_iterations
-        @.. res = y_tmp
+    # aliases
+    b = f
+    # u = res
+    eta = exp_action
 
+    for n in 1:max_iterations
         ode_wrap_y!(f_tmp, t[1] + dt[1], y_tmp)
         evaluate_jacobian!(state_jacobian, J_tmp, ode_wrap_y!, y_tmp, f_tmp)
 
@@ -181,21 +156,22 @@ function magnus_step!(method::MagnusGenerator,
         end
         arnoldi!(krylov_subspace, linear_map, f_tmp; m = krylovdim)
         expv!(exp_action, one(T), krylov_subspace; cache = exp_cache, expmethod)
-        @.. y_tmp = exp_action - u
 
-        # # TODO: is there a better stopping criteria?
-        @.. res -= y_tmp
-        e_norm = norm(res, p_norm)
+        # iterate solution
+        @.. eta -= u + y_tmp
+        @.. y_tmp += eta
+
+        # TODO: is there a better stopping criteria?
+        eta_norm = norm(eta, p_norm)
         y_norm = norm(y_tmp, p_norm)
         tol = epsilon * (1.0 + y_norm)
 
-        if e_norm <= tol
+        if eta_norm <= tol
             root_finder.iteration_bins[n] += 1
             break
         elseif n == max_iterations
             println("failed to converge after $n iterations")
             convergence_failures[1] += 1
-            @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
             break
         end
     end

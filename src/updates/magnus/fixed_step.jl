@@ -7,12 +7,26 @@ function evolve_one_time_step!(method::M, adaptive::Fixed,
     update_cache = config.update_cache
     state_jacobian = config.state_jacobian
 
+    y = update_cache.y
     y_tmp = update_cache.y_tmp
+    f = update_cache.f
     f_tmp = update_cache.f_tmp
     J = update_cache.J
 
-    # note: can't precompute b = f - J*y here b/c predictor uses y,f
-    # TODO: does this cause issues w/ step doubling? probably yes
+    # predictor = linear tangent
+    # @.. y_tmp = y + dt[1]*f
+
+    # predictor = quadratic tangent
+    # TODO: allocate y_dual (maybe change y to dual)
+    y_dual = Dual.(y, f)
+    t_dual = Dual(t[1], 1.0)
+    f_dual = Dual.(f, 1.0)
+    ode_wrap_y!(f_dual, t_dual, y_dual)
+    dfdt = partials.(f_dual, 1)
+    @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
+
+    # compute b = f - J*y (store in f)
+    mul!(f, J, y, -1.0, 1.0)
 
     magnus_step!(method, t, dt, config)
 

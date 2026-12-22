@@ -27,7 +27,6 @@ function evolve_one_time_step!(method::M, adaptive::Doubling,
     J = update_cache.J
     y1 = update_cache.y1
     y2 = update_cache.y2
-    res = update_cache.res
 
     order = method.order[1]                             # order of scheme
 
@@ -40,9 +39,10 @@ function evolve_one_time_step!(method::M, adaptive::Doubling,
 
         double_step!(method, t, dt, config)
 
+        res = y1
         @.. res = (y2 - y1) / (2.0^order - 1.0)         # estimate local truncation error
 
-        @.. y2 = y2 + res
+        @.. y2 += res                                   # Richardson extrapolation
 
         # note: have modified norm function for DoubleFloat
         e_norm = norm(res, p_norm)                      # compute norms
@@ -106,6 +106,21 @@ function double_step!(method::M, t::Vector{T},
 
     # TODO: downside to doing full step first? double check
 
+    # predictor for full step = linear tangent
+    # @.. y_tmp = y + dt[1]*f
+
+    # predictor for full step = quadratic tangent
+    # TODO: allocate y_dual (maybe change y to dual)
+    y_dual = Dual.(y, f)
+    t_dual = Dual(t[1], 1.0)
+    f_dual = Dual.(f, 1.0)
+    ode_wrap_y!(f_dual, t_dual, y_dual)
+    dfdt = partials.(f_dual, 1)
+    @.. y_tmp = y + dt[1]*f + 0.5*dt[1]^2*dfdt
+
+    # compute b = f - J*y (store in f)
+    mul!(f, J, y, -1.0, 1.0)
+
     # update full time step
     magnus_step!(method, t, dt, config)
     @.. y1 = y_tmp
@@ -115,6 +130,10 @@ function double_step!(method::M, t::Vector{T},
 
     # update two half time steps
     dt[1] /= 2.0
+
+    # predictor for first half-step = linear interpolation
+    @.. y_tmp += y
+    @.. y_tmp /= 2.0
 
     # first half step
     magnus_step!(method, t, dt, config)
@@ -131,6 +150,12 @@ function double_step!(method::M, t::Vector{T},
     ode_wrap_y!(f, t[1], y)
     set_wrapper!(ode_wrap_y!, t[1])
     evaluate_jacobian!(state_jacobian, J, ode_wrap_y!, y, f)
+
+    # predictor for second half-step = full step
+    @.. y_tmp = y1
+
+    # compute b = f - J*y (store in f)
+    mul!(f, J, y, -1.0, 1.0)
 
     magnus_step!(method, t, dt, config)
     @.. y = y2
