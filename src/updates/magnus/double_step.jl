@@ -100,6 +100,7 @@ function double_step!(method::M, t::Vector{T},
     y = update_cache.y
     y_tmp = update_cache.y_tmp
     f = update_cache.f
+    f_tmp = update_cache.f_tmp
     y1 = update_cache.y1
     y2 = update_cache.y2
     J = update_cache.J
@@ -128,12 +129,14 @@ function double_step!(method::M, t::Vector{T},
     t_start = t[1]
     dt_start = dt[1]
 
+    # predictor for first half-step = cubic Hermite interpolation
+    ode_wrap_y!(f_tmp, t[1] + dt[1], y_tmp)
+    @.. y_tmp = (y + y_tmp)/2.0 + dt[1]/8.0*(f - f_tmp)
+    # note: cancel out J*y term (from b calculation)
+    mul!(y_tmp, J, y, dt[1]/8.0, 1.0)
+
     # update two half time steps
     dt[1] /= 2.0
-
-    # predictor for first half-step = linear interpolation
-    @.. y_tmp += y
-    @.. y_tmp /= 2.0
 
     # first half step
     magnus_step!(method, t, dt, config)
