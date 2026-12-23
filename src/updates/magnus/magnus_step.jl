@@ -43,19 +43,14 @@ function magnus_step!(method::MagnusAugmented,
         b_tmp = f_tmp
         mul!(b_tmp, J_tmp, y_tmp, -1.0, 1.0)
 
+        # compute gamma <- gamma + Omega*y where
         # gamma = (b + b_tmp)*dt/2 - (J*b_tmp - J_tmp*b)*dt^2/12
-        @.. gamma = b
-        @.. gamma += b_tmp
-        @.. gamma *= 0.5*dt[1]
+        mul!(gamma, linear_map, y)
+        @.. gamma += (b + b_tmp)* dt[1]/2.0
         mul!(gamma, J, b_tmp, -dt[1]^2/12.0, 1.0)
         mul!(gamma, J_tmp, b, dt[1]^2/12.0, 1.0)
 
-        # compute y_mag = y + phi1(Omega0)*(gamma + Omega0*y)
-        # note: reused f_tmp for intermediate vector
-        Omega_y = f_tmp
-        mul!(Omega_y, linear_map, y)
-        @.. gamma += Omega_y
-
+        # compute y_mag = y + phi1(Omega)*(gamma + Omega*y)
         arnoldi!(krylov_subspace, linear_map, gamma; m = krylovdim)
         phiv!(phi_actions, one(T), krylov_subspace, k;
               cache = phi_cache)# expmethod = ExpMethodGeneric(),)

@@ -105,7 +105,8 @@ function magnus_operator(A_1, A_2, dt, x_tmp)
     T = eltype(x_tmp)
     N = length(x_tmp)
 
-    # y = (dt/2*(A_1 + A_2) - dt^2/12*[A_1, A_2])*x
+    # compute y <- Omega*x where
+    # Omega = (dt/2*(A_1 + A_2) - dt^2/12*[A_1, A_2])*x
     function Omegax!(y, x)
         # first compute (dt/2*I + dt^2/12*A_2)*A_1*x
         mul!(x_tmp, A_1, x)
