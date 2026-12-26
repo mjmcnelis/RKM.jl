@@ -152,7 +152,7 @@ function magnus_step!(method::MagnusGenerator,
             @.. f_tmp = y + u
         end
 
-        arnoldi!(krylov_subspace, linear_map, f_tmp; m = krylovdim)
+        arnoldi!(krylov_subspace, linear_map, f_tmp)#; m = krylovdim)
         # expv!(exp_action, one(T), krylov_subspace; cache = exp_cache, expmethod)
         expv_tmp!(exp_action, one(T), krylov_subspace; cache = exp_cache, expmethod)
 
