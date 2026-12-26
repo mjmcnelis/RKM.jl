@@ -42,6 +42,8 @@ export SAMPLE_INTERVAL
 function __init__()
     include("$RKM_root/src/tmp/double_floats/norm.jl")
 end
+# don't override package yet
+include("tmp/exponential_utilities/krylov_phiv.jl")
 
 include("constants.jl")
 include("config.jl")

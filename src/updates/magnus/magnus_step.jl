@@ -51,7 +51,9 @@ function magnus_step!(method::MagnusAugmented,
         mul!(gamma, J_tmp, b, dt[1]^2/12.0, 1.0)
 
         # compute y_mag = y + phi1(Omega)*(gamma + Omega*y)
-        arnoldi!(krylov_subspace, linear_map, gamma; m = krylovdim)
+        arnoldi!(krylov_subspace, linear_map, gamma)#; m = krylovdim)
+
+        # TODO: allocates once at initial time step
         phiv!(phi_actions, one(T), krylov_subspace, k;
               cache = phi_cache)# expmethod = ExpMethodGeneric(),)
 
@@ -149,8 +151,10 @@ function magnus_step!(method::MagnusGenerator,
             # note: don't use y_tmp b/c used by linear_map
             @.. f_tmp = y + u
         end
+
         arnoldi!(krylov_subspace, linear_map, f_tmp; m = krylovdim)
-        expv!(exp_action, one(T), krylov_subspace; cache = exp_cache, expmethod)
+        # expv!(exp_action, one(T), krylov_subspace; cache = exp_cache, expmethod)
+        expv_tmp!(exp_action, one(T), krylov_subspace; cache = exp_cache, expmethod)
 
         # iterate solution
         @.. eta -= u + y_tmp
